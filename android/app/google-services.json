@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "554958217303",
+    "project_id": "ceylon-trip-planner",
+    "storage_bucket": "ceylon-trip-planner.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:554958217303:android:d57a4e9db7b16c0a1c4312",
+        "android_client_info": {
+          "package_name": "com.example.ceylon_trip_planner"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD6Z3VAz9mRsgipgDLe6g26QubHxm0o7fA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
