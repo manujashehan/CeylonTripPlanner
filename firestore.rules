@@ -1,0 +1,162 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(id) {
+      return request.auth != null && request.auth.uid == id;
+    }
+
+    function role(value) {
+      return request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == value;
+    }
+
+    function admin() {
+      return role('admin');
+    }
+
+    match /users/{id} {
+      function validProfile() {
+        let data = request.resource.data;
+        return data.name is string &&
+          data.name.size() > 0 && data.name.size() <= 120 &&
+          data.phone is string && data.phone.matches('07[0-9]{8}');
+      }
+
+      allow get: if owner(id) || admin();
+      allow list: if admin() && resource.data.role == 'driver';
+
+      allow create: if owner(id) && validProfile() &&
+        request.resource.data.keys().hasOnly([
+          'name', 'phone', 'email', 'createdAt', 'role'
+        ]) &&
+        request.resource.data.role == 'customer' &&
+        request.resource.data.email == request.auth.token.email &&
+        request.resource.data.createdAt == request.time;
+
+      allow update: if owner(id) && validProfile() &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'phone']);
+      allow update: if admin() &&
+        resource.data.role == 'customer' &&
+        request.resource.data.role == 'driver' &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['role']) &&
+        get(/databases/$(database)/documents/driverApplications/$(id)).data.status
+          == 'pending' &&
+        getAfter(/databases/$(database)/documents/driverApplications/$(id)).data.status
+          == 'approved';
+      match /trips/{tripId} {
+        allow read, write: if owner(id);
+      }
+    }
+
+    match /{group}/{id} {
+      allow read: if group in ['hotels', 'vehicles'] && request.auth != null;
+      allow create, update: if group in ['hotels', 'vehicles'] && admin() &&
+        request.resource.data.keys().hasOnly(['name', 'detail']) &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.name.size() <= 70 &&
+        request.resource.data.detail is string &&
+        request.resource.data.detail.size() <= 120;
+      allow delete: if group in ['hotels', 'vehicles'] && admin();
+    }
+
+    match /bookings/{id} {
+      function changed(keys) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+      }
+
+      function before() {
+        return resource.data.status;
+      }
+
+      function after() {
+        return request.resource.data.status;
+      }
+
+      function driver() {
+        return owner(resource.data.driver) && role('driver');
+      }
+
+      function validRide(data) {
+        return data.keys().hasOnly([
+          'customer', 'driver', 'status', 'createdAt', 'vehicleId', 'vehicle',
+          'hotelId', 'hotel', 'pickup', 'destination', 'origin', 'target'
+        ]) &&
+          owner(data.customer) && data.driver == '' &&
+          data.status == 'requested' && data.createdAt == request.time &&
+          data.pickup is string && data.pickup.size() > 0 &&
+          data.pickup.size() <= 100 &&
+          data.destination is string && data.destination.size() > 0 &&
+          data.destination.size() <= 100 &&
+          ((!('origin' in data) && !('target' in data)) ||
+            (data.origin is latlng && data.target is latlng)) &&
+          data.vehicleId.matches('[a-zA-Z0-9_-]+') &&
+          get(/databases/$(database)/documents/vehicles/$(data.vehicleId)).data.name == data.vehicle &&
+          ((data.hotelId == '' && data.hotel == '') ||
+            (data.hotelId.matches('[a-zA-Z0-9_-]+') &&
+              get(/databases/$(database)/documents/hotels/$(data.hotelId)).data.name == data.hotel));
+      }
+
+      function finish() {
+        return changed(['status', 'position', 'seen']) &&
+          !('position' in request.resource.data) &&
+          !('seen' in request.resource.data);
+      }
+
+      allow create: if role('customer') && validRide(request.resource.data);
+      allow read: if owner(resource.data.customer) ||
+        owner(resource.data.driver) || admin();
+
+      allow update: if admin() && before() == 'requested' &&
+        after() == 'assigned' && changed(['status', 'driver']) &&
+        request.resource.data.driver.matches('[a-zA-Z0-9_-]+') &&
+        get(/databases/$(database)/documents/users/$(request.resource.data.driver)).data.role == 'driver';
+
+      allow update: if owner(resource.data.customer) && (
+        (before() == 'arrived' && after() == 'started' && changed(['status'])) ||
+        (before() in ['requested', 'assigned', 'accepted', 'arrived'] &&
+          after() == 'cancelled' && finish())
+      );
+
+      allow update: if driver() && (
+        (before() == 'assigned' && after() == 'requested' &&
+          changed(['status', 'driver']) && request.resource.data.driver == '') ||
+        (before() == 'assigned' && after() == 'accepted' && changed(['status'])) ||
+        (before() == 'accepted' && after() == 'arrived' && changed(['status'])) ||
+        (before() == 'started' && after() == 'completed' && finish()) ||
+        (before() in ['accepted', 'arrived', 'started'] &&
+          changed(['position', 'seen']) &&
+          request.resource.data.position is latlng &&
+          request.resource.data.seen == request.time)
+      );
+    }
+    match /driverApplications/{id} {
+      allow get: if owner(id) || admin();
+      allow list: if admin();
+
+      allow create: if owner(id) && role('customer') &&
+        request.resource.data.keys().hasOnly(['status']) &&
+        request.resource.data.status == 'pending';
+
+      allow update: if admin() &&
+        resource.data.status == 'pending' &&
+        request.resource.data.status == 'approved' &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status']) &&
+        get(/databases/$(database)/documents/users/$(id)).data.role
+          == 'customer' &&
+        getAfter(/databases/$(database)/documents/users/$(id)).data.role
+          == 'driver';
+    }
+    match /devices/{id} {
+      allow create, update: if owner(id) &&
+        request.resource.data.keys().hasOnly(['token']) &&
+        request.resource.data.token is string &&
+        request.resource.data.token.size() < 4096;
+      allow delete: if owner(id);
+    }
+  }
+}

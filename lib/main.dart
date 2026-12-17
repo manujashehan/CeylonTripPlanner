@@ -7,6 +7,10 @@ import 'widgets/trip_card.dart';
 import 'screens/edit_trip_screen.dart';
 import 'screens/trip_details_screen.dart';
 import 'firebase_options.dart';
+import 'screens/login_screen.dart';
+import 'screens/profile_screen.dart';
+import 'screens/role_gate.dart';
+import 'trip_repository.dart';
 
 // Main Function
 
@@ -14,10 +18,6 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-
-  if (FirebaseAuth.instance.currentUser == null) {
-    await FirebaseAuth.instance.signInAnonymously();
-  }
 
   runApp(const MyApp());
 }
@@ -33,10 +33,55 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Ceylon Trip Planner',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
+
+        // App background
+        scaffoldBackgroundColor: const Color(0xFFF5F7FA),
+
+        // Main colours
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF006D77),
+          primary: const Color(0xFF006D77),
+          onPrimary: Colors.white,
+          surface: Colors.white,
+        ),
+
+        // App bar design
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF073B44),
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+        ),
+
+        // Text field design
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white,
+
+          prefixIconColor: const Color(0xFF006D77),
+
+          contentPadding: const EdgeInsets.all(16),
+
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFFD8E2E5)),
+          ),
+
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFF006D77), width: 2),
+          ),
+
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+        ),
       ),
-      home: const DashboardScreen(),
+      home: const LoginScreen(),
+
+      routes: {
+        '/dashboard': (_) => const RoleGate(customer: DashboardScreen()),
+      },
     );
   }
 }
@@ -50,22 +95,77 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Ceylon Trip Planner'),
+        backgroundColor: const Color(0xFF073B44),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
+        ),
+        foregroundColor: Colors.white,
+        toolbarHeight: 68,
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: const Color(0xFF006D77),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.travel_explore,
+                color: Colors.white,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'Ceylon Trip Planner',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
         actions: [
-          IconButton(
-            tooltip: 'Account',
-            icon: const Icon(Icons.person_outline),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const AccountScreen()),
-              );
-            },
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: IconButton(
+              tooltip: 'Account',
+              icon: const Icon(Icons.account_circle_outlined),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ProfileScreen(),
+                  ),
+                );
+              },
+            ),
           ),
         ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
         children: [
+          // Welcome section
+          const Text(
+            'Explore Sri Lanka',
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF073B44),
+            ),
+          ),
+
+          const SizedBox(height: 6),
+
+          const Text(
+            'Plan your next adventure with us.',
+            style: TextStyle(fontSize: 15, color: Color(0xFF607D80)),
+          ),
+
+          const SizedBox(height: 28),
           Text(
             'Recent Trip',
             style: Theme.of(context).textTheme.titleLarge
@@ -108,10 +208,7 @@ class RecentTripCard extends StatelessWidget {
           return _messageCard('No trips yet');
         }
 
-        final recentTrip = FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .collection('trips')
+        final recentTrip = TripRepository(user.uid).trips
             .orderBy('createdAt', descending: true)
             .limit(1)
             .snapshots();
@@ -138,11 +235,42 @@ class RecentTripCard extends StatelessWidget {
             final destination = trip['destination'] as String? ?? '';
 
             return Card(
+              color: Colors.white,
+              elevation: 1,
+              margin: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
               child: ListTile(
-                leading: const Icon(Icons.location_on_outlined),
-                title: Text(name),
-                subtitle: Text(destination),
-                trailing: const Icon(Icons.chevron_right),
+                contentPadding: const EdgeInsets.all(12),
+
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFD6EFEC),
+                  child: Icon(Icons.location_on, color: Color(0xFF006D77)),
+                ),
+
+                title: Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF073B44),
+                  ),
+                ),
+
+                subtitle: Text(
+                  destination,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: Color(0xFF607D80),
+                  ),
+                ),
+
+                trailing: const Icon(
+                  Icons.arrow_forward_ios,
+                  size: 16,
+                  color: Color(0xFF006D77),
+                ),
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
@@ -191,15 +319,10 @@ class MyTripsScreen extends StatefulWidget {
 class _MyTripsScreenState extends State<MyTripsScreen> {
   // Firebase Firestore Collection
 
-  late final CollectionReference<Map<String, dynamic>> _trips =
-      FirebaseFirestore.instance
-          .collection('users')
-          .doc(FirebaseAuth.instance.currentUser!.uid)
-          .collection('trips');
+  late final _repo = TripRepository(FirebaseAuth.instance.currentUser!.uid);
 
-  // Real-time Firestore Stream
-
-  late final Stream<QuerySnapshot<Map<String, dynamic>>> _tripStream = _trips
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _tripStream = _repo
+      .trips
       .snapshots();
 
   // Add Trip Function
@@ -212,7 +335,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
     if (!mounted || trip == null) return;
 
     try {
-      await _trips.add({
+      await _repo.add({
         'name': trip.name,
         'destination': trip.destination,
         'createdAt': FieldValue.serverTimestamp(),
@@ -253,7 +376,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
     if (!mounted || updatedTrip == null) return;
 
     try {
-      await _trips.doc(tripId).update({
+      await _repo.edit(tripId, {
         'name': updatedTrip.name,
         'destination': updatedTrip.destination,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -301,7 +424,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
     if (!mounted || confirmed != true) return;
 
     try {
-      await _trips.doc(tripId).delete();
+      await _repo.remove(tripId);
       if (!mounted) return;
 
       ScaffoldMessenger.of(context)
@@ -526,10 +649,11 @@ class _AddTripScreenState extends State<AddTripScreen> {
 
             const SizedBox(height: 20),
 
-            ElevatedButton.icon(
+            FilledButton.icon(
               onPressed: _saveTrip,
-              icon: const Icon(Icons.save),
+              icon: const Icon(Icons.save_outlined),
               label: const Text('Save'),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
             ),
           ],
         ),
@@ -650,7 +774,11 @@ class _AccountScreenState extends State<AccountScreen> {
         padding: const EdgeInsets.all(20),
 
         children: [
-          const Icon(Icons.account_circle, size: 80, color: Colors.deepPurple),
+          Icon(
+            Icons.account_circle,
+            size: 80,
+            color: Theme.of(context).colorScheme.primary,
+          ),
 
           const SizedBox(height: 12),
 
@@ -699,10 +827,20 @@ class _AccountScreenState extends State<AccountScreen> {
 
           const SizedBox(height: 8),
 
-          OutlinedButton(
+          FilledButton.icon(
             onPressed: _busy ? null : () => _submit(linkGuest: false),
-
-            child: const Text('Sign In'),
+            icon: const Icon(Icons.login),
+            label: const Text('Sign In'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 54),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
 
           if (_message != null)

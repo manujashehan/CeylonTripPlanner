@@ -65,7 +65,12 @@ class _EditTripScreenState extends State<EditTripScreen> {
                   (value ?? '').trim().isEmpty ? 'Enter a destination' : null,
             ),
             const SizedBox(height: 24),
-            ElevatedButton(onPressed: _save, child: const Text('Save')),
+            FilledButton.icon(
+              onPressed: _save,
+              icon: const Icon(Icons.save_outlined),
+              label: const Text('Save'),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+            ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('Cancel'),

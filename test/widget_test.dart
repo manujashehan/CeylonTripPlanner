@@ -10,12 +10,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ceylon_trip_planner/main.dart';
 
 void main() {
+  testWidgets('App opens on the login screen', (tester) async {
+    await tester.pumpWidget(const MyApp());
+
+    expect(find.text('Welcome Back'), findsOneWidget);
+  });
+
   // Test 01 - Dashboard Title
 
   testWidgets('Dashboard displays application title', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(const MaterialApp(home: DashboardScreen()));
 
     expect(find.text('Ceylon Trip Planner'), findsOneWidget);
   });
@@ -25,7 +31,7 @@ void main() {
   testWidgets('Dashboard displays My Trips button', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(const MaterialApp(home: DashboardScreen()));
 
     expect(find.text('My Trips'), findsOneWidget);
   });
@@ -35,7 +41,7 @@ void main() {
   testWidgets('Dashboard displays recent trip section', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(const MaterialApp(home: DashboardScreen()));
 
     expect(find.text('Recent Trip'), findsOneWidget);
   });
