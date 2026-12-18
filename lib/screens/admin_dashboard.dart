@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'driver_applications.dart';
 import 'profile_screen.dart';
+import 'bookings.dart';
+import 'catalog.dart';
 
 class AdminDashboard extends StatelessWidget {
   const AdminDashboard({super.key});
@@ -45,6 +47,21 @@ class AdminDashboard extends StatelessWidget {
                 );
               },
             ),
+          ),
+          const MenuTile(
+            'Hotels',
+            Icons.hotel,
+            Catalog('hotels', manage: true),
+          ),
+          const MenuTile(
+            'Vehicles',
+            Icons.directions_car,
+            Catalog('vehicles', manage: true),
+          ),
+          const MenuTile(
+            'Ride Bookings',
+            Icons.receipt_long,
+            Bookings('admin'),
           ),
         ],
       ),

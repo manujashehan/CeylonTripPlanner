@@ -11,6 +11,8 @@ import 'screens/login_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/role_gate.dart';
 import 'trip_repository.dart';
+import 'screens/bookings.dart';
+import 'screens/catalog.dart';
 
 // Main Function
 
@@ -173,7 +175,15 @@ class DashboardScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           const RecentTripCard(),
+
+          const SizedBox(height: 16),
+          const MenuTile(
+            'Ride Bookings',
+            Icons.directions_car,
+            Bookings('customer'),
+          ),
           const SizedBox(height: 24),
+
           FilledButton.icon(
             onPressed: () {
               Navigator.of(context).push(

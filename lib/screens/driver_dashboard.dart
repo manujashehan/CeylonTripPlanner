@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'profile_screen.dart';
+import 'bookings.dart';
+import 'catalog.dart';
 
 class DriverDashboard extends StatelessWidget {
   const DriverDashboard({super.key});
@@ -22,7 +24,12 @@ class DriverDashboard extends StatelessWidget {
           ),
         ],
       ),
-      body: const Center(child: Text('Welcome, Driver')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: const [
+          MenuTile('Assigned Rides', Icons.directions_car, Bookings('driver')),
+        ],
+      ),
     );
   }
 }
