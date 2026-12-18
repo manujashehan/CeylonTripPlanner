@@ -1,8 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:geocoding/geocoding.dart' as geo;
 import 'package:material_ui/material_ui.dart';
 
 import 'catalog.dart';
+import 'journey.dart';
 
 class NewBooking extends StatefulWidget {
   const NewBooking({super.key});
@@ -12,13 +14,89 @@ class NewBooking extends StatefulWidget {
 }
 
 class _NewBookingState extends State<NewBooking> {
+  final _pickupController = TextEditingController();
+  final _destinationController = TextEditingController();
+  final _geocoding = geo.Geocoding();
+
   Item? _hotel;
   Item? _vehicle;
-  String _pickup = '';
-  String _destination = '';
+  GeoPoint? _pickupPin;
+  GeoPoint? _destinationPin;
   bool _busy = false;
+  bool _lookingUpAddress = false;
+
+  bool get _formLocked => _busy || _lookingUpAddress;
+
+  @override
+  void dispose() {
+    _pickupController.dispose();
+    _destinationController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickPin({required bool isPickup}) async {
+    if (_formLocked) return;
+
+    final initial = isPickup ? _pickupPin : (_destinationPin ?? _pickupPin);
+    final point = await Navigator.of(context).push<GeoPoint>(
+      MaterialPageRoute<GeoPoint>(
+        builder: (_) => PinScreen(initial, allowCurrentLocation: isPickup),
+      ),
+    );
+
+    if (!mounted || point == null) return;
+
+    final controller = isPickup ? _pickupController : _destinationController;
+
+    setState(() {
+      if (isPickup) {
+        _pickupPin = point;
+      } else {
+        _destinationPin = point;
+      }
+      controller.clear();
+      _lookingUpAddress = true;
+    });
+
+    try {
+      final places = await _geocoding
+          .placemarkFromCoordinates(point.latitude, point.longitude)
+          .timeout(const Duration(seconds: 10));
+
+      if (!mounted) return;
+
+      if (places.isNotEmpty) {
+        final place = places.first;
+        final parts = <String>{
+          for (final part in [
+            place.street,
+            place.subLocality,
+            place.locality,
+            place.subAdministrativeArea,
+          ])
+            if (part != null && part.trim().isNotEmpty) part.trim(),
+        };
+
+        final address = parts.join(', ');
+        if (address.isNotEmpty) {
+          controller.text = String.fromCharCodes(address.runes.take(100));
+          return;
+        }
+      }
+
+      notice(context, 'Pin saved. Enter the address manually.');
+    } catch (_) {
+      if (mounted) {
+        notice(context, 'Pin saved. Enter the address manually.');
+      }
+    } finally {
+      if (mounted) setState(() => _lookingUpAddress = false);
+    }
+  }
 
   Future<void> _choose(String kind) async {
+    if (_formLocked) return;
+
     final item = await Navigator.of(context)
         .push<Item>(MaterialPageRoute<Item>(builder: (_) => Catalog(kind)));
 
@@ -34,21 +112,28 @@ class _NewBookingState extends State<NewBooking> {
   }
 
   Future<void> _submit() async {
-    if (_busy) return;
+    if (_formLocked) return;
 
     final user = FirebaseAuth.instance.currentUser;
     final vehicle = _vehicle;
     final hotel = _hotel;
-    final pickup = _pickup;
-    final destination = _destination;
+    final pickup = _pickupController.text.trim();
+    final destination = _destinationController.text.trim();
+    final pickupPin = _pickupPin;
+    final destinationPin = _destinationPin;
 
     if (user == null) {
       notice(context, 'Please sign in again.');
       return;
     }
 
+    if (pickupPin == null || destinationPin == null) {
+      notice(context, 'Mark both pickup and destination on the map.');
+      return;
+    }
+
     if (pickup.isEmpty || destination.isEmpty || vehicle == null) {
-      notice(context, 'Enter a pickup, destination and vehicle.');
+      notice(context, 'Enter a pickup address, destination and vehicle.');
       return;
     }
 
@@ -73,6 +158,8 @@ class _NewBookingState extends State<NewBooking> {
           'status': 'requested',
           'pickup': pickup,
           'destination': destination,
+          'origin': pickupPin,
+          'target': destinationPin,
           'vehicleId': vehicle.id,
           'vehicle': selectedVehicle.data()!['name'],
           'hotelId': hotel?.id ?? '',
@@ -103,23 +190,50 @@ class _NewBookingState extends State<NewBooking> {
         padding: const EdgeInsets.all(20),
         children: [
           TextField(
-            enabled: !_busy,
+            controller: _pickupController,
+            enabled: !_formLocked,
             maxLength: 100,
             decoration: const InputDecoration(labelText: 'Pickup address'),
-            onChanged: (value) => _pickup = value.trim(),
           ),
           TextField(
-            enabled: !_busy,
+            controller: _destinationController,
+            enabled: !_formLocked,
             maxLength: 100,
             decoration: const InputDecoration(labelText: 'Destination'),
-            onChanged: (value) => _destination = value.trim(),
           ),
+          OutlinedButton.icon(
+            onPressed: _formLocked ? null : () => _pickPin(isPickup: true),
+            icon: Icon(
+              _pickupPin == null ? Icons.location_on_outlined : Icons.check,
+            ),
+            label: Text(
+              _pickupPin == null ? 'Mark pickup' : 'Change pickup pin',
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: _formLocked ? null : () => _pickPin(isPickup: false),
+            icon: Icon(
+              _destinationPin == null
+                  ? Icons.location_on_outlined
+                  : Icons.check,
+            ),
+            label: Text(
+              _destinationPin == null
+                  ? 'Mark destination'
+                  : 'Change destination pin',
+            ),
+          ),
+          if (_lookingUpAddress)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('Finding the address…'),
+            ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.directions_car),
               title: Text(_vehicle?.data()['name'] ?? 'Choose vehicle'),
               subtitle: Text(_vehicle?.data()['detail'] ?? 'Required'),
-              onTap: _busy ? null : () => _choose('vehicles'),
+              onTap: _formLocked ? null : () => _choose('vehicles'),
             ),
           ),
           Card(
@@ -127,13 +241,13 @@ class _NewBookingState extends State<NewBooking> {
               leading: const Icon(Icons.hotel),
               title: Text(_hotel?.data()['name'] ?? 'Choose hotel'),
               subtitle: Text(_hotel?.data()['detail'] ?? 'Optional preference'),
-              onTap: _busy ? null : () => _choose('hotels'),
+              onTap: _formLocked ? null : () => _choose('hotels'),
               trailing: _hotel == null
                   ? null
                   : IconButton(
                       tooltip: 'Clear hotel',
                       icon: const Icon(Icons.close),
-                      onPressed: _busy
+                      onPressed: _formLocked
                           ? null
                           : () => setState(() => _hotel = null),
                     ),
@@ -141,7 +255,7 @@ class _NewBookingState extends State<NewBooking> {
           ),
           const SizedBox(height: 18),
           FilledButton(
-            onPressed: _busy ? null : _submit,
+            onPressed: _formLocked ? null : _submit,
             child: Text(_busy ? 'Sending…' : 'Request ride'),
           ),
         ],
@@ -194,7 +308,9 @@ class Bookings extends StatelessWidget {
         patch['driver'] = driverId;
       }
 
-      if (next == 'requested') patch['driver'] = '';
+      if (next == 'requested') {
+        patch['driver'] = '';
+      }
 
       if (next == 'cancelled' || next == 'completed') {
         patch['position'] = FieldValue.delete();
@@ -287,9 +403,15 @@ class Bookings extends StatelessWidget {
   }
 
   Widget _rideCard(BuildContext context, Item row) {
-    final status = row['status'] as String;
+    final data = row.data();
+    final status = data['status'] as String;
     final isDriver = role == 'driver';
     final isCustomer = role == 'customer';
+    final canOpenMap =
+        (isDriver || isCustomer) &&
+        ['accepted', 'arrived', 'started'].contains(status) &&
+        data['origin'] is GeoPoint &&
+        data['target'] is GeoPoint;
 
     Widget action(String label, String next) {
       return TextButton(
@@ -313,13 +435,24 @@ class Bookings extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            Text("Pickup: ${row['pickup']}"),
+            Text("Pickup: ${data['pickup']}"),
             if (!isDriver || ['started', 'completed'].contains(status))
-              Text("Destination: ${row['destination']}"),
-            Text("Vehicle: ${row['vehicle']}"),
-            if (row['hotel'] != '') Text("Hotel preference: ${row['hotel']}"),
+              Text("Destination: ${data['destination']}"),
+            Text("Vehicle: ${data['vehicle']}"),
+            if (data['hotel'] != null && data['hotel'] != '')
+              Text("Hotel preference: ${data['hotel']}"),
             Wrap(
               children: [
+                if (canOpenMap)
+                  TextButton.icon(
+                    icon: const Icon(Icons.map_outlined),
+                    label: Text(isDriver ? 'Share location' : 'Track driver'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => Journey(row.id, isDriver: isDriver),
+                      ),
+                    ),
+                  ),
                 if (role == 'admin' && status == 'requested')
                   action('Assign driver', 'assigned'),
                 if (isDriver && status == 'assigned') ...[
